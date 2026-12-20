@@ -148,6 +148,30 @@ If a host port is unreachable, confirm Docker Desktop is running and that the ho
 - The development Flask server has debug mode enabled and is intended only for local development, not public production use.
 - The frontend makes browser requests to the backend ports on the same host. For access from another machine, the host firewall and frontend API addressing would need to be configured accordingly.
 
+## VIVA demonstration
+
+For a live demonstration, start the stack from the repository root and keep it running:
+
+```powershell
+docker compose up -d
+docker compose ps
+```
+
+Then show the following in a browser:
+
+1. Open [http://localhost:3000](http://localhost:3000) and select Development.
+2. Show the development tickets at [http://localhost:3000/dev](http://localhost:3000/dev), then open the Production page at [http://localhost:3000/prod](http://localhost:3000/prod).
+3. If demonstrating ticket creation, add one from the development backend at [http://localhost:3001](http://localhost:3001) and another from the production backend at [http://localhost:3002](http://localhost:3002), then refresh each matching frontend page.
+4. In PowerShell, show the API responses and service logs:
+
+   ```powershell
+   curl.exe http://localhost:3001/api/tickets
+   curl.exe http://localhost:3002/api/tickets
+   docker compose logs --tail=20
+   ```
+
+Explain that Compose connects the frontend and both backends on a bridge network, while the named MongoDB volume preserves database files when containers are restarted. Stop the stack after the demonstration with `docker compose down`.
+
 ## Deployment evidence
 
 The following screenshots are saved in [`screenshots/`](screenshots/). The main application views are shown here:
