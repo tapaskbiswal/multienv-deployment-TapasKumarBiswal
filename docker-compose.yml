@@ -1,0 +1,52 @@
+services:
+  mongo:
+    image: mongo:6
+    container_name: multienv-mongo
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - multienv-net
+
+  backend-dev:
+    build: ./backend/dev
+    container_name: multienv-backend-dev
+    restart: unless-stopped
+    env_file: ./backend/dev/.env
+    ports:
+      - "3001:3001"
+    depends_on:
+      - mongo
+    networks:
+      - multienv-net
+
+  backend-prod:
+    build: ./backend/prod
+    container_name: multienv-backend-prod
+    restart: unless-stopped
+    env_file: ./backend/prod/.env
+    ports:
+      - "3002:3002"
+    depends_on:
+      - mongo
+    networks:
+      - multienv-net
+
+  frontend:
+    build: ./frontend
+    container_name: multienv-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend-dev
+      - backend-prod
+    networks:
+      - multienv-net
+
+networks:
+  multienv-net:
+    driver: bridge
+
+volumes:
+  mongo-data:
