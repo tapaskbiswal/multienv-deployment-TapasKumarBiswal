@@ -1,353 +1,170 @@
-# MultiEnv Ticket Management System_ test tapas
+# Multi-environment Ticket Management System
 
-A full-stack application using Flask for both frontend and backend services, demonstrating environment-specific ticket management.
+A local Docker Compose deployment of a React frontend, separate Flask development and production backends, and MongoDB. The frontend displays tickets from the selected backend, and MongoDB stores data in a persistent Docker volume.
 
-## Project Structure
+## Quick start
 
-```
-multienv/
-├── docker-compose.yml
-├── backend/
-│   ├── dev/
-│   │   ├── app.py
-│   │   ├── requirements.txt
-│   │   ├── Dockerfile
-│   │   └── .env
-│   └── prod/
-│       ├── app.py
-│       ├── requirements.txt
-│       ├── Dockerfile
-│       └── .env
-└── frontend/
-    ├── app.py
-    ├── requirements.txt
-    ├── Dockerfile
-    └── .env
+### Prerequisites
+
+- Windows with Docker Desktop installed and running (or Docker Engine with Compose v2)
+- PowerShell
+
+From the repository root:
+
+```powershell
+docker --version
+docker compose version
+docker compose up -d --build
+docker compose ps
 ```
 
-## Environment Configuration
+Open the frontend at [http://localhost:3000](http://localhost:3000). Select either environment to view its tickets.
 
-### Backend Development Environment (.env)
+To follow service startup:
+
+```powershell
+docker compose logs -f
 ```
+
+Press `Ctrl+C` to stop following logs; this does not stop the containers. To stop the application:
+
+```powershell
+docker compose down
+```
+
+The MongoDB data volume is preserved when containers are stopped. To remove the containers **and permanently delete the stored data**, run `docker compose down -v`.
+
+## Services and access URLs
+
+| Service | Host port | URL / purpose |
+|---|---:|---|
+| React frontend (served by Nginx) | 3000 | [http://localhost:3000](http://localhost:3000) |
+| Development backend (Flask) | 3001 | [http://localhost:3001](http://localhost:3001); API: `/api/tickets` |
+| Production backend (Flask) | 3002 | [http://localhost:3002](http://localhost:3002); API: `/api/tickets` |
+| MongoDB | Internal only | Available to the other Compose services as `mongo:27017` |
+
+The frontend environment pages are [Development](http://localhost:3000/dev) and [Production](http://localhost:3000/prod). Each page fetches tickets from the corresponding backend API.
+
+## Configuration
+
+Compose reads the backend configuration from `backend/dev/.env` and `backend/prod/.env`. Each file needs a port and a MongoDB URI reachable from inside the Compose network. For a local deployment, use the Compose service name `mongo` rather than `localhost`.
+
+Example development configuration:
+
+```dotenv
 PORT=3001
-MONGO_URI=your_dev_mongodb_uri
+MONGO_URI=mongodb://mongo:27017/tickets_dev
 ```
 
-### Backend Production Environment (.env)
-```
+Example production configuration:
+
+```dotenv
 PORT=3002
-MONGO_URI=your_prod_mongodb_uri
+MONGO_URI=mongodb://mongo:27017/tickets_prod
 ```
 
+Use distinct database names to keep development and production ticket data separate. Do not put real credentials or other secrets in files that will be pushed to a public repository.
 
+## Deployment and verification
 
-### Requirements
-```
-flask==2.0.1
-flask-cors==3.0.10
-python-dotenv==0.19.0
-pymongo==3.12.0
-requests==2.26.0
-```
+Build and start all four services:
 
-
-
-### Using Docker Compose
-```bash
-docker-compose up
+```powershell
+docker compose up -d --build
 ```
 
-## Accessing the Application
+Check container status and the backend APIs:
 
-- Frontend: http://localhost:3000/
-- Development Environment: http://localhost:3001/dev
-- Production Environment: http://localhost:3002/prod
+```powershell
+docker compose ps
+curl.exe http://localhost:3001/api/tickets
+curl.exe http://localhost:3002/api/tickets
+curl.exe -I http://localhost:3000/
+```
 
+The APIs return JSON with an `environment` field and a `tasks` array. The screenshots in [`screenshots/`](screenshots/) record the successful local deployment, API responses, web pages, logs, network, and restart test.
 
+Useful operational commands:
 
-## Security Considerations
+```powershell
+# Follow logs for one service
+docker compose logs -f backend-dev
+docker compose logs -f backend-prod
+docker compose logs -f frontend
+docker compose logs -f mongo
 
-- Never commit `.env` files to version control
-- Use different MongoDB databases for dev and prod
-- Implement proper authentication
-- Use secure headers
+# Restart services and check status
+docker compose restart
+docker compose ps
 
+# Check Compose network and connected containers
+docker network ls
+docker network inspect multienv-deployment-tapaskumarbiswal_multienv-net
+```
 
+Compose generates a network name from the project directory and the configured network name. If the `docker network inspect` command does not find it, use the name shown by `docker network ls`.
 
----------------------
-Problem Statement
-You are provided with a multi-environment ticket management application that needs to be deployed on your local computer. The application consists of two Flask services: development backend, production backend, and a frontend service (React) that interacts with both environments.
+## Implementation overview
 
-Task Overview
-Your task is to:
+- `docker-compose.yml` builds the two Flask backends and frontend, starts MongoDB, maps ports 3000–3002 to the host, and joins the services to a bridge network.
+- `backend/dev/` and `backend/prod/` each contain a Flask app and Dockerfile. Their API endpoints return ticket data from MongoDB; the development app runs with Flask debug enabled, while production debug is disabled.
+- `frontend/` builds the React app and serves its static output with Nginx. The `/dev` and `/prod` routes request data from ports 3001 and 3002 respectively.
+- The `mongo-data` named volume preserves MongoDB files across container restarts and `docker compose down` (but not `docker compose down -v`).
 
-Create necessary Docker configurations for each service
+## Troubleshooting
 
-Deploy the entire application locally
+### A port is already in use
 
-Ensure proper communication between all services
+Stop the other process using port 3000, 3001, or 3002, then run `docker compose up -d` again. Check what is running with:
 
-Document your deployment process
+```powershell
+docker compose ps
+```
 
-Demonstrate working application in VIVA
+### A backend cannot connect to MongoDB
 
-Requirements
-1. Infrastructure Setup (8 marks)
-Launch appropriate EC2 instance (or use local environment)
+Check that `MONGO_URI` uses `mongo` as the hostname and that the required database name is set. Then inspect startup logs:
 
-Configure security groups (if using EC2)
+```powershell
+docker compose logs --tail=50 mongo backend-dev backend-prod
+```
 
-Setup necessary networking components
+### A service is not running or a page/API does not load
 
-Document environment specifications
+Inspect status and logs, then rebuild if you changed a Dockerfile, dependency, or frontend source:
 
-2. Docker Configuration (12 marks)
-Create Dockerfile for backend development environment 
+```powershell
+docker compose ps
+docker compose logs --tail=100
+docker compose up -d --build
+```
 
-Create Dockerfile for backend production environment 
+If a host port is unreachable, confirm Docker Desktop is running and that the host port mapping appears in `docker compose ps`.
 
-Create Dockerfile for frontend service 
+## Assumptions and limitations
 
-Create docker-compose.yml file 
+- This evidence documents a local Windows 11 deployment; no EC2 instance or cloud security group was used.
+- Docker Compose provides the service network. MongoDB is not published to a host port in the Compose configuration.
+- The development Flask server has debug mode enabled and is intended only for local development, not public production use.
+- The frontend makes browser requests to the backend ports on the same host. For access from another machine, the host firewall and frontend API addressing would need to be configured accordingly.
 
-Ensure proper environment variable configuration
+## Deployment evidence
 
-3. Application Deployment (15 marks)
-Install required tools (Docker, Docker Compose) 
+The following screenshots are saved in [`screenshots/`](screenshots/). The main application views are shown here:
 
-Deploy application using Docker Compose 
+| Frontend home | Development tickets | Production tickets |
+|---|---|---|
+| ![Frontend home page](screenshots/localhost3000.png) | ![Development tickets page](screenshots/localhost3000_dev_1.png) | ![Production tickets page](screenshots/localhost3000_prod_1.png) |
 
-Ensure all services are running correctly 
+Evidence file index:
 
-Verify connectivity between services 
-
-4. Documentation & Testing (10 marks)
-Document deployment steps 
-
-Provide testing evidence with screenshots 
-
-List any assumptions made 
-
-Document access URLs and ports 
-
-5. VIVA Assessment (5 marks)
-Demonstrate running application 
-
-Explain Docker configurations and deployment process 
-
-Answer questions about troubleshooting and modifications 
-
-Application Structure
-multiEnv/
-├── docker-compose.yml
-├── backend/
-│   ├── dev/
-│   │   ├── app.py
-│   │   ├── requirements.txt
-│   │   ├── Dockerfile
-│   │   └── .env
-│   └── prod/
-│       ├── app.py
-│       ├── requirements.txt
-│       ├── Dockerfile
-│       └── .env
-└── frontend/
-    ├── src/
-    ├── public/
-    ├── Dockerfile
-    └── package.json
-
-
-Marking Criteria
-Infrastructure Setup (8 marks)
-EC2 Instance setup with appropriate size OR local environment configuration 
-
-Security group configuration OR local network setup 
-
-Network configuration and documentation 
-
-Docker Configuration (12 marks)
-Backend development Dockerfile with proper configuration 
-
-Backend production Dockerfile with proper configuration
-
-Frontend Dockerfile with optimized build process 
-
-Docker Compose configuration with proper service definitions 
-
-Application Deployment (15 marks)
-Successful installation and configuration of required tools 
-
-Successful application deployment with all services running 
-
-Proper service connectivity and inter-service communication 
-
-Error handling, logging, and troubleshooting evidence 
-
-Documentation & Testing (10 marks)
-Comprehensive deployment documentation with clear steps 
-
-Testing evidence with screenshots of running services
-
-Clear documentation of assumptions and limitations 
-
-Complete access information including URLs and ports 
-
-VIVA Assessment (5 marks)
-Live demonstration of fully functional application 
-
-Clear explanation of Docker configurations and deployment choices 
-
-Ability to answer questions about troubleshooting and potential modifications
-
-
-Deliverables
-
-1. Technical Files
-All Docker configuration files (Dockerfiles for all services)
-
-docker-compose.yml with proper service definitions
-
-Environment configuration files
-
-2. Documentation Package
-Deployment Guide including:
-
-Environment setup steps (EC2 )
-
-Security group configurations (if applicable)
-
-Docker installation and configuration
-
-Step-by-step deployment commands
-
-Testing procedures and verification steps
-
-Access URLs and port configurations
-
-3. Evidence Package
-Screenshots of:
-
-Running Docker containers (docker ps)
-
-Application access on all endpoints
-
-EC2 configuration (if used)
-
-Service logs demonstrating proper functionality
-
-Network connectivity tests
-
-Important Notes
-Port Configuration
-The application uses the following ports:
-
-Frontend: 3000
-
-Development Backend: 3001
-
-Production Backend: 3002
-
-Required URLs after deployment:
-Development Environment: http://[IP]:3000/dev
-
-Production Environment: http://[IP]:3000/prod
-
-Frontend Dashboard: http://[IP]:300
-
-Evaluation Guidelines
-Full Marks Criteria
-All services running successfully in containers
-
-Frontend successfully connects to both backend environments
-
-Application accessible via configured URLs
-
-All environment variables properly set
-
-Complete and clear documentation
-
-Successful live demonstration in VIVA
-
-Success Criteria
-Minimum Passing Requirements
-At least 2 out of 3 services running in containers
-
-Basic documentation of deployment process
-
-Evidence of deployment attempts with troubleshooting notes
-
-Excellence Criteria
-All services running in containers with proper networking
-
-Frontend successfully connecting to both backend environments
-
-Application accessible via all required URLs
-
-Comprehensive documentation with troubleshooting guides
-
-Clear demonstration of understanding during VIVA
-
-Proper error handling and logging implementation
-
-Submission Guidelines
-Repository Submission
-Create a public GitHub repository for your project
-
-Repository name format: multienv-deployment-[Name]
-
-Push all project files to the repository following the specified directory structure
-
-Include a comprehensive README.md with:
-
-Quick start instructions
-
-Prerequisites and dependencies
-
-Step-by-step deployment guide
-
-Troubleshooting section
-
-Screenshots and evidence
-
-Final Submission Process
-Complete your repository with all files and documentation
-
-Create a text file named submission-info.txt in the submission/ folder containing:
-
-Student Name: [Your Full Name]
-
-Repository URL: [Your GitHub Repository Link]
-
-Deployment Status: [Working/Partial/Issues]
-
-Access URLs:
-
-- Development: http://[IP]:3000/dev
-
-- Production: http://[IP]:3000/prod
-
-- Frontend: http://[IP]:3000
-
-Date of Submission: [DD-MM-YYYY]
-
-
-Submit the submission-info.txt file through the designated submission link provided by instructor
-
-Ensure repository is public and accessible for evaluation
-
-
-Time Management Recommendations
-Infrastructure Setup: 10 minutes
-
-Docker Configuration: 20 minutes
-
-Application Deployment: 20 minutes
-
-Testing & Verification: 5 minutes
-
-Documentation: 5 minutes
-
-Note: Prioritize getting a working deployment over perfect documentation. A partially documented working application scores higher than a perfectly documented non-working application.
-
-
+| Evidence | Screenshot |
+|---|---|
+| Windows, Docker, and Compose versions | [`System_Info.png`](screenshots/System_Info.png), [`docker_And_docker_compose_version.png`](screenshots/docker_And_docker_compose_version.png) |
+| Build output and Docker Hub | [`Build_OutPut.png`](screenshots/Build_OutPut.png), [`docker_hub.png`](screenshots/docker_hub.png) |
+| Running containers and Compose status | [`docker_ps.png`](screenshots/docker_ps.png), [`docker compose ps.png`](screenshots/docker%20compose%20ps.png) |
+| Frontend home, dev, and prod pages | [`localhost3000.png`](screenshots/localhost3000.png), [`localhost3000_dev.png`](screenshots/localhost3000_dev.png), [`localhost3000_dev_1.png`](screenshots/localhost3000_dev_1.png), [`localhost3000_prod.png`](screenshots/localhost3000_prod.png), [`localhost3000_prod_1.png`](screenshots/localhost3000_prod_1.png) |
+| Backend pages | [`localhost3001.png`](screenshots/localhost3001.png), [`localhost3002.png`](screenshots/localhost3002.png) |
+| API responses and network inspection | [`curl_tests_1.png`](screenshots/curl_tests_1.png), [`network-inspect.png`](screenshots/network-inspect.png) |
+| Service logs | [`backend_log_dev_prod.png`](screenshots/backend_log_dev_prod.png), [`frontend_logs.png`](screenshots/frontend_logs.png), [`mango_logs.png`](screenshots/mango_logs.png) |
+| Restart / persistence check | [`Persistence test.png`](screenshots/Persistence%20test.png) |
